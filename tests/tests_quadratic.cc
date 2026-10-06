@@ -497,7 +497,7 @@ int main()
       
       //toy study
       unsigned int nruns = 20;
-      //nruns = 1;
+      nruns = 1;
       
       double dx = 0.25;
       double dxdiff = 0.25;
@@ -554,6 +554,9 @@ int main()
       std::vector<double> c1_values_montecarlo(nmodels*nruns, 0.0);
       std::vector<double> c2_values_montecarlo(nmodels*nruns, 0.0);      
 
+      std::vector<double> c1_values_xis(nmodels*nruns, 0.0);
+      std::vector<double> c2_values_xis(nmodels*nruns, 0.0);      
+
       for (unsigned int m=0; m<nmodels; m++)
 	{
 	  
@@ -562,6 +565,29 @@ int main()
 	  morefit::QuadraticPDFMonteCarloInt<kernelT, evalT> quadratic_montecarlo(&x, &c1, &c2);
 	  morefit::EventVector<kernelT, evalT> montecarlo_vector;//do not init here TODO
 	  quadratic_montecarlo.prepare_monte_carlo(montecarlo_vector, &rnd, nmcstats);
+
+	  //use method of moments on 100k events
+	  double xi0 = 0.0, xi1=0.0, xi2=0.0;
+	  double volume = 1.0/2.0;
+	  unsigned int nmc = 100000;
+	  for (unsigned int j=0; j<nmc; j++)
+	    {
+	      //bool finished = false;
+	      //double x = 0.0;
+	      //while (!finished)
+	      //{
+	      double x = -1.0 + 2.0*rnd.random();
+	      double eps = 0.5 + 0.5*sin(2 * M_PI * x);
+	      if (rnd.random() < eps)
+		{
+		  xi0 += 1.0/nmc;
+		  xi1 += x/nmc;
+		  xi2 += x*x/nmc;
+		}
+	    }
+	  std::cout << "xis " << xi0 << " " << xi1 << " " << xi2 << std::endl;
+	  std::cout << "xis analytic " << 0.5 << " " << -1.0/(4.0*M_PI) << " " << 1.0/6.0 << std::endl;
+	  morefit::QuadraticPDFNormalisedXis<kernelT, evalT> quadratic_xis(&x, &c1, &c2, xi0, xi1, xi2);
 	  
 	  /*
 	  morefit::QuadraticPDFNormalisedOnnxEps<kernelT, evalT> quadratic_onnx_groundtruth(&x, &c1, &c2, ("weights/torch_model_groundtruth_"+std::to_string(m)+".onnx").c_str());	  
@@ -839,10 +865,18 @@ int main()
 	      c1_values_montecarlo.at(m*nruns+i) = c1.get_value();
 	      c2_values_montecarlo.at(m*nruns+i) = c2.get_value();
 
+	      c1.init("c1", "c_{1}", startc1, -1.0, 1.0, 0.01, false);
+	      c2.init("c2", "c_{2}", startc2, -1.0, 1.0, 0.01, false);
+	      fit.fit(&quadratic_xis, params, &result);
+	      std::cout << "XIS RESULT c1 = " << c1.get_value() << "+-" << c1.get_error() << std::endl;
+	      std::cout << "XIS RESULT c2 = " << c2.get_value() << "+-" << c2.get_error() << std::endl;
+	      c1_values_xis.at(m*nruns+i) = c1.get_value();
+	      c2_values_xis.at(m*nruns+i) = c2.get_value();
+
 
 	    }
 	}
-      std::vector<std::string> methods = {"groundtruth", "groundtruth grad", "$\\epsilon$ truth", "$\\epsilon$ truth grad", "BDT", "BDT msemodified", "modeled BDT", "modeled BDT grad", "direct", "direct grad", "mse", "mse grad", "bce", "bce grad", "msemodified", "msemodified grad", "montecarlo"};
+      std::vector<std::string> methods = {"groundtruth", "groundtruth grad", "$\\epsilon$ truth", "$\\epsilon$ truth grad", "BDT", "BDT msemodified", "modeled BDT", "modeled BDT grad", "direct", "direct grad", "mse", "mse grad", "bce", "bce grad", "msemodified", "msemodified grad", "montecarlo", "xis"};
       std::vector<std::vector<double>> analytic_values = {c1_values_analytic, c2_values_analytic};
       std::vector<std::string> observables = {"$c_{1}$", "$c_{2}$"};
       std::vector<std::vector<double>> values_onnx_groundtruth = {c1_values_onnx_groundtruth, c2_values_onnx_groundtruth};
@@ -862,6 +896,7 @@ int main()
       std::vector<std::vector<double>> values_onnx_msemodified = {c1_values_onnx_msemodified, c2_values_onnx_msemodified};
       std::vector<std::vector<double>> values_onnx_msemodified_grad = {c1_values_onnx_msemodified_grad, c2_values_onnx_msemodified_grad};
       std::vector<std::vector<double>> values_montecarlo = {c1_values_montecarlo, c2_values_montecarlo};
+      std::vector<std::vector<double>> values_xis = {c1_values_xis, c2_values_xis};
       std::vector<std::vector<std::vector<double>>> values = {
 	values_onnx_groundtruth, values_onnx_groundtruth_grad,
 	values_onnx_efficiencytruth, values_onnx_efficiencytruth_grad,
@@ -872,7 +907,8 @@ int main()
 	values_onnx_mse, values_onnx_mse_grad,
 	values_onnx_bce, values_onnx_bce_grad,
 	values_onnx_msemodified, values_onnx_msemodified_grad,
-	values_montecarlo
+	values_montecarlo,
+	values_xis
       };
       print_table_mean(analytic_values, values, observables, methods);
       print_table_rms(analytic_values, values, observables, methods);
@@ -977,6 +1013,9 @@ int main()
       TH1D* hc1diff_montecarlo = new TH1D("hc1diff_montecarlo", ";c_{1} modeled-analytic;#entries", nbins, -dxdiff, +dxdiff);
       TH1D* hc2diff_montecarlo = new TH1D("hc2diff_montecarlo", ";c_{2} modeled-analytic;#entries", nbins, -dxdiff, +dxdiff);
 
+      TH1D* hc1diff_xis = new TH1D("hc1diff_xis", ";c_{1} modeled-analytic;#entries", nbins, -dxdiff, +dxdiff);
+      TH1D* hc2diff_xis = new TH1D("hc2diff_xis", ";c_{2} modeled-analytic;#entries", nbins, -dxdiff, +dxdiff);
+
       for (unsigned int i=0; i<nruns*nmodels; i++)
 	{
 	  //differences to analytic
@@ -1022,6 +1061,9 @@ int main()
 
 	  hc1diff_montecarlo->Fill(c1_values_montecarlo.at(i)-c1_values_analytic.at(i));
 	  hc2diff_montecarlo->Fill(c2_values_montecarlo.at(i)-c2_values_analytic.at(i));
+
+	  hc1diff_xis->Fill(c1_values_xis.at(i)-c1_values_analytic.at(i));
+	  hc2diff_xis->Fill(c2_values_xis.at(i)-c2_values_analytic.at(i));
 
 	  //values
 	  hc1analytic->Fill(c1_values_analytic.at(i));
@@ -1247,6 +1289,7 @@ int main()
       hc1diff_onnx_bce_grad->SetLineWidth(1.0);
       hc1diff_onnx_bce_grad->SetLineColor(kViolet+1);
       hc1diff_onnx_bce_grad->SetLineStyle(kDashed);      
+      hc1diff_montecarlo->SetLineColor(kGray);
 
       hc1diff_onnx_groundtruth_grad->Draw("hist");      
       hc1diff_onnx_groundtruth->Draw("histsame");
@@ -1263,6 +1306,7 @@ int main()
       hc1diff_bdt_modified->Draw("histsame");
       hc1diff_bdt->Draw("histsame");
       hc1diff_montecarlo->Draw("histsame");
+      hc1diff_xis->Draw("histsame");
 
       
       TLegend* leg2 = new TLegend(0.6, 0.5, 0.95, 0.95);
@@ -1325,6 +1369,7 @@ int main()
       hc2diff_onnx_bce_grad->SetLineWidth(1.0);
       hc2diff_onnx_bce_grad->SetLineColor(kViolet+1);
       hc2diff_onnx_bce_grad->SetLineStyle(kDashed);      
+      hc2diff_montecarlo->SetLineColor(kGray);
       
       hc2diff_onnx_groundtruth_grad->Draw("hist");
       hc2diff_onnx_groundtruth->Draw("histsame");
@@ -1341,6 +1386,7 @@ int main()
       hc2diff_bdt_modified->Draw("histsame");
       hc2diff_bdt->Draw("histsame");
       hc2diff_montecarlo->Draw("histsame");
+      hc2diff_xis->Draw("histsame");
 
       leg2->Draw();
       c1_->cd(2)->Print("diffs_c2_full.eps", "eps");

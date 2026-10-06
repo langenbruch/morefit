@@ -878,6 +878,15 @@ int main()
       std::vector<double> s8_values_montecarlo(nmodels*nruns, 0.0);
       std::vector<double> s9_values_montecarlo(nmodels*nruns, 0.0);
       
+      std::vector<double> fl_values_xis(nmodels*nruns, 0.0);      
+      std::vector<double> s3_values_xis(nmodels*nruns, 0.0);
+      std::vector<double> s4_values_xis(nmodels*nruns, 0.0);
+      std::vector<double> s5_values_xis(nmodels*nruns, 0.0);
+      std::vector<double> afb_values_xis(nmodels*nruns, 0.0);
+      std::vector<double> s7_values_xis(nmodels*nruns, 0.0);
+      std::vector<double> s8_values_xis(nmodels*nruns, 0.0);
+      std::vector<double> s9_values_xis(nmodels*nruns, 0.0);
+      
       for (unsigned int m=0; m<nmodels; m++)
 	{
 	  std::cout << "model " << m << std::endl;
@@ -892,6 +901,90 @@ int main()
 	  // kstarmumu_montecarlo_mse.set_eff_nn("weights/mlp_direct_accvsrej_mse_kstarmumu_"+std::to_string(m)+".onnx");
 	  // morefit::EventVector<kernelT, evalT> montecarlo_vector_mse;
 	  // kstarmumu_montecarlo_mse.prepare_monte_carlo(montecarlo_vector_mse, &rnd, nmcstats);
+
+	  //use method of moments on 100k events
+	  double xi1 = 0.0, xi2=0.0, xi3=0.0, xi4=0.0,
+	    xi5 = 0.0, xi6=0.0, xi7=0.0, xi8=0.0,
+	    xi9 = 0.0, xi10=0.0, xi11=0.0, xi12=0.0;
+	  unsigned int nmc = 100000;
+	  const double c = 9.0/32.0/M_PI;
+	  //for importance sampling first generate MC with FL = 0.5
+	  double j1s_0 = 3.0/4.0*(1.0-0.5);
+	  double j3_0 = 0.0;
+	  double j4_0 = 0.0;
+	  double j5_0 = 0.0;
+	  double j6s_0 = 4.0/3.0*0.0;
+	  double j7_0 = 0.0;
+	  double j8_0 = 0.0;
+	  double j9_0 = 0.0;
+	  std::vector<double> ctls(nmc, 0.0);
+	  std::vector<double> ctks(nmc, 0.0);
+	  std::vector<double> phis(nmc, 0.0);
+	  std::vector<double> weights(nmc, 0.0);
+	  double weight_sum = 0.0;
+	  for (unsigned int j=0; j<nmc; j++)
+	    {
+	      bool finished = false;
+	      while (!finished)
+		{
+		  double ctl_ = -1.0 + 2.0*rnd.random();
+		  double ctk_ = -1.0 + 2.0*rnd.random();
+		  double phi_ = -M_PI + 2.0*M_PI*rnd.random();
+		  double p = c*(j1s_0*(1.0-ctk_*ctk_)+(1-4.0/3.0*j1s_0)*ctk_*ctk_
+				+(j1s_0/3.0*(1.0-ctk_*ctk_)-(1.0-4.0/3.0*j1s_0)*ctk_*ctk_)*(2.0*ctl_*ctl_-1.0)
+				+j3_0*(1.0-ctl_*ctl_)*(1.0-ctk_*ctk_)*cos(2.0*phi_)
+				+j4_0*2.0*ctl_*sqrt(1.0-ctl_*ctl_)*2.0*ctk_*sqrt(1.0-ctk_*ctk_)*cos(phi_)
+				+j5_0*2.0*ctk_*sqrt(1.0-ctk_*ctk_)*sqrt(1.0-ctl_*ctl_)*cos(phi_)
+				+j6s_0*(1.0-ctk_*ctk_)*ctl_
+				+j7_0*2.0*ctk_*sqrt(1.0-ctk_*ctk_)*sqrt(1.0-ctl_*ctl_)*sin(phi_)
+				+j8_0*2.0*ctk_*sqrt(1.0-ctk_*ctk_)*2.0*ctl_*sqrt(1.0-ctl_*ctl_)*sin(phi_)
+				+j9_0*(1.0-ctk_*ctk_)*(1.0-ctl_*ctl_)*sin(2.0*phi_)
+				);
+		  if (rnd.random() < p)
+		    {
+		      ctls.at(j) = ctl_;
+		      ctks.at(j) = ctk_;
+		      phis.at(j) = phi_;
+		      weights.at(j) = 1.0/p;
+		      weight_sum += 1.0/p;
+		      finished = true;
+		    }
+		}
+	    }
+	  //then unweight and calculate integrals
+	  for (unsigned int j=0; j<nmc; j++)
+	    {
+	      double ctl_ = ctls.at(j);
+	      double ctk_ = ctks.at(j);
+	      double phi_ = phis.at(j);
+	      double weight_ = weights.at(j);
+	      double eps = (0.7-0.3*ctk_)*(1.0-0.2*ctl_*ctl_)*(0.9+0.1*cos(2*phi_));
+	      if (rnd.random() < eps)
+		{
+		  xi1 += c*(1.0-ctk_*ctk_)*weight_/nmc;
+		  xi2 += c*ctk_*ctk_*weight_/nmc;
+		  xi3 += c*(1.0-ctk_*ctk_)*(2.0*ctl_*ctl_-1.0)*weight_/nmc;
+		  xi4 += c*ctk_*ctk_*(2.0*ctl_*ctl_-1.0)*weight_/nmc;
+		  xi5 += c*(1.0-ctl_*ctl_)*(1.0-ctk_*ctk_)*cos(2.0*phi_)*weight_/nmc;
+		  xi6 += c*2.0*ctl_*sqrt(1.0-ctl_*ctl_)*2.0*ctk_*sqrt(1.0-ctk_*ctk_)*cos(phi_)*weight_/nmc;
+		  xi7 += c*2.0*ctk_*sqrt(1.0-ctk_*ctk_)*sqrt(1.0-ctl_*ctl_)*cos(phi_)*weight_/nmc;
+		  xi8 += c*(1.0-ctk_*ctk_)*ctl_*weight_/nmc;
+		  xi9 += c*ctk_*ctk_*ctl_*weight_/nmc;
+		  xi10 += c*2.0*ctk_*sqrt(1.0-ctk_*ctk_)*sqrt(1.0-ctl_*ctl_)*sin(phi_)*weight_/nmc;
+		  xi11 += c*2.0*ctk_*sqrt(1.0-ctk_*ctk_)*2.0*ctl_*sqrt(1.0-ctl_*ctl_)*sin(phi_)*weight_/nmc;
+		  xi12 += c*(1.0-ctk_*ctk_)*(1.0-ctl_*ctl_)*sin(2.0*phi_)*weight_/nmc;
+		}
+	    }
+	  std::cout << "xis " << xi1 << " " << xi2 << " " << xi3 << " " << xi4 << " "
+		    << xi5 << " " << xi6 << " " << xi7 << " " << xi8 << " "
+		    << xi9 << " " << xi10 << " " << xi11 << " " << xi12 << std::endl;
+	  std::cout << "xis analytic " << 441.0/500.0 << " " << 441.0/1000.0 << " " << -819.0/2500.0 << " " << -819.0/5000.0 << " "
+		    << 21.0/625.0 << " " << 0.0 << " " << 0.0 << " " << 0.0 << " "
+		    << 0.0 << " " << 0.0 << " " << 0.0 << " " << 0.0
+		    << std::endl;
+	  morefit::KstarmumuAngularPDFXis<kernelT, evalT> kstarmumu_xis(&ctl, &ctk, &phi, &Fl, &S3, &S4, &S5, &Afb, &S7, &S8, &S9,
+									xi1, xi2, xi3, xi4, xi5, xi6, xi7, xi8, xi9, xi10, xi11, xi12);
+
 	  
 	  morefit::KstarmumuAngularPDF<kernelT, evalT> kstarmumu_onnx_groundtruth(&ctl, &ctk, &phi, &Fl, &S3, &S4, &S5, &Afb, &S7, &S8, &S9);
 	  morefit::KstarmumuAngularPDF<kernelT, evalT> kstarmumu_onnx_groundtruth_grad(&ctl, &ctk, &phi, &Fl, &S3, &S4, &S5, &Afb, &S7, &S8, &S9);
@@ -1392,10 +1485,30 @@ int main()
 	      s8_values_bdt_modified.at(m*nruns+i) = S8.get_value();
 	      s9_values_bdt_modified.at(m*nruns+i) = S9.get_value();
 
+	      Fl.init("Fl", "F_{\\mathrm{L}}", startfl, 0.0, 1.0, 0.01, false);
+	      S3.init("S3", "S_{3}", starts3, -1.0, 1.0, 0.01, false);
+	      S4.init("S4", "S_{4}", starts4, -1.0, 1.0, 0.01, false);
+	      S5.init("S5", "S_{5}", starts5, -1.0, 1.0, 0.01, false);
+	      Afb.init("Afb", "A_{\\mathrm{FB}}", startafb, -1.0, 1.0, 0.01, false);
+	      S7.init("S7", "S_{7}", starts7, -1.0, 1.0, 0.01, false);
+	      S8.init("S8", "S_{8}", starts8, -1.0, 1.0, 0.01, false);
+	      S9.init("S9", "S_{9}", starts9, -1.0, 1.0, 0.01, false);	      
+	      std::cout << "fitting xis" << std::endl;
+	      fit.fit(&kstarmumu_xis, params, &result);
+
+	      fl_values_xis.at(m*nruns+i) = Fl.get_value();
+	      s3_values_xis.at(m*nruns+i) = S3.get_value();
+	      s4_values_xis.at(m*nruns+i) = S4.get_value();
+	      s5_values_xis.at(m*nruns+i) = S5.get_value();
+	      afb_values_xis.at(m*nruns+i) = Afb.get_value();
+	      s7_values_xis.at(m*nruns+i) = S7.get_value();
+	      s8_values_xis.at(m*nruns+i) = S8.get_value();
+	      s9_values_xis.at(m*nruns+i) = S9.get_value();
+
 	    }
 	}
 
-      std::vector<std::string> methods = {"groundtruth", "groundtruth grad", "$\\epsilon$ truth", "$\\epsilon$ truth grad", "BDT", "BDT msemodified", "modeled BDT", "modeled BDT grad", "direct", "direct grad", "mse", "mse grad", "bce", "bce grad", "msemodified", "msemodified grad", "montecarlo"};
+      std::vector<std::string> methods = {"groundtruth", "groundtruth grad", "$\\epsilon$ truth", "$\\epsilon$ truth grad", "BDT", "BDT msemodified", "modeled BDT", "modeled BDT grad", "direct", "direct grad", "mse", "mse grad", "bce", "bce grad", "msemodified", "msemodified grad", "montecarlo", "xis"};
       std::vector<std::vector<double>> analytic_values = {fl_values_analytic, s3_values_analytic, s4_values_analytic, s5_values_analytic, afb_values_analytic, s7_values_analytic, s8_values_analytic, s9_values_analytic};
       std::vector<std::string> observables = {"$F_{\\mathrm{L}}$", "$S_{3}$", "$S_{4}$", "$S_{5}$", "$A_{\\mathrm{FB}}$", "$S_{7}$", "$S_{8}$", "$S_{9}$"};
       std::vector<std::vector<double>> values_onnx_groundtruth = {fl_values_onnx_groundtruth, s3_values_onnx_groundtruth, s4_values_onnx_groundtruth, s5_values_onnx_groundtruth, afb_values_onnx_groundtruth, s7_values_onnx_groundtruth, s8_values_onnx_groundtruth, s9_values_onnx_groundtruth};
@@ -1416,6 +1529,7 @@ int main()
       std::vector<std::vector<double>> values_onnx_msemodified_grad = {fl_values_onnx_msemodified_grad, s3_values_onnx_msemodified_grad, s4_values_onnx_msemodified_grad, s5_values_onnx_msemodified_grad, afb_values_onnx_msemodified_grad, s7_values_onnx_msemodified_grad, s8_values_onnx_msemodified_grad, s9_values_onnx_msemodified_grad};
 
       std::vector<std::vector<double>> values_montecarlo = {fl_values_montecarlo, s3_values_montecarlo, s4_values_montecarlo, s5_values_montecarlo, afb_values_montecarlo, s7_values_montecarlo, s8_values_montecarlo, s9_values_montecarlo};
+      std::vector<std::vector<double>> values_xis = {fl_values_xis, s3_values_xis, s4_values_xis, s5_values_xis, afb_values_xis, s7_values_xis, s8_values_xis, s9_values_xis};
       std::vector<std::vector<std::vector<double>>> values = {
 	values_onnx_groundtruth, values_onnx_groundtruth_grad,
 	values_onnx_efficiencytruth, values_onnx_efficiencytruth_grad,
@@ -1426,7 +1540,8 @@ int main()
 	values_onnx_mse, values_onnx_mse_grad,
 	values_onnx_bce, values_onnx_bce_grad,
 	values_onnx_msemodified, values_onnx_msemodified_grad,
-	values_montecarlo
+	values_montecarlo,
+	values_xis
       };
       print_table_mean(analytic_values, values, observables, methods);
       print_table_rms(analytic_values, values, observables, methods);
@@ -1608,6 +1723,15 @@ int main()
       TH1D* hs8diff_montecarlo = new TH1D("hs8diff_montecarlo", ";S_{8} modeled-analytic;#entries", nbins, -dxdiff, +dxdiff);
       TH1D* hs9diff_montecarlo = new TH1D("hs9diff_montecarlo", ";S_{9} modeled-analytic;#entries", nbins, -dxdiff, +dxdiff);
 
+      TH1D* hfldiff_xis = new TH1D("hfldiff_xis", ";F_{L} modeled-analytic;#entries", nbins, -dxdiff, +dxdiff);
+      TH1D* hs3diff_xis = new TH1D("hs3diff_xis", ";S_{3} modeled-analytic;#entries", nbins, -dxdiff, +dxdiff);
+      TH1D* hs4diff_xis = new TH1D("hs4diff_xis", ";S_{4} modeled-analytic;#entries", nbins, -dxdiff, +dxdiff);
+      TH1D* hs5diff_xis = new TH1D("hs5diff_xis", ";S_{5} modeled-analytic;#entries", nbins, -dxdiff, +dxdiff);
+      TH1D* hafbdiff_xis = new TH1D("hafbdiff_xis", ";A_{FB} modeled-analytic;#entries", nbins, -dxdiff, +dxdiff);
+      TH1D* hs7diff_xis = new TH1D("hs7diff_xis", ";S_{7} modeled-analytic;#entries", nbins, -dxdiff, +dxdiff);
+      TH1D* hs8diff_xis = new TH1D("hs8diff_xis", ";S_{8} modeled-analytic;#entries", nbins, -dxdiff, +dxdiff);
+      TH1D* hs9diff_xis = new TH1D("hs9diff_xis", ";S_{9} modeled-analytic;#entries", nbins, -dxdiff, +dxdiff);
+
 
       for (unsigned int i=0; i<nruns*nmodels; i++)
 	{
@@ -1773,6 +1897,14 @@ int main()
 	  hs8diff_montecarlo->Fill(s8_values_montecarlo.at(i)-s8_values_analytic.at(i));
 	  hs9diff_montecarlo->Fill(s9_values_montecarlo.at(i)-s9_values_analytic.at(i));
 	  
+	  hfldiff_xis->Fill(fl_values_xis.at(i)-fl_values_analytic.at(i));
+	  hs3diff_xis->Fill(s3_values_xis.at(i)-s3_values_analytic.at(i));
+	  hs4diff_xis->Fill(s4_values_xis.at(i)-s4_values_analytic.at(i));
+	  hs5diff_xis->Fill(s5_values_xis.at(i)-s5_values_analytic.at(i));
+	  hafbdiff_xis->Fill(afb_values_xis.at(i)-afb_values_analytic.at(i));
+	  hs7diff_xis->Fill(s7_values_xis.at(i)-s7_values_analytic.at(i));
+	  hs8diff_xis->Fill(s8_values_xis.at(i)-s8_values_analytic.at(i));
+	  hs9diff_xis->Fill(s9_values_xis.at(i)-s9_values_analytic.at(i));
 	  
 	}
 
@@ -1864,7 +1996,8 @@ int main()
       hfldiff_onnx_bce->SetLineColor(kViolet+1);
       hfldiff_onnx_bce_grad->SetLineWidth(1.0);
       hfldiff_onnx_bce_grad->SetLineColor(kViolet+1);
-      hfldiff_onnx_bce_grad->SetLineStyle(kDashed);      
+      hfldiff_onnx_bce_grad->SetLineStyle(kDashed);
+      hfldiff_montecarlo->SetLineColor(kGray);
       
       hfldiff_onnx_groundtruth_grad->SetMaximum(hfldiff_onnx_groundtruth_grad->GetMaximum()*1.25);
       hfldiff_onnx_groundtruth_grad->Draw("hist");
@@ -1883,6 +2016,7 @@ int main()
       hfldiff_onnx_msemodified_grad->Draw("histsame");
 
       hfldiff_montecarlo->Draw("histsame");
+      hfldiff_xis->Draw("histsame");
       leg->Draw();
       c1_->cd(1)->Print("diffs_kstarmumu_fl_full.eps", "eps");
       c1_->cd(1)->Print("diffs_kstarmumu_fl_full.root", "root");
@@ -1927,6 +2061,7 @@ int main()
       hs3diff_onnx_bce_grad->SetLineWidth(1.0);
       hs3diff_onnx_bce_grad->SetLineColor(kViolet+1);
       hs3diff_onnx_bce_grad->SetLineStyle(kDashed);
+      hs3diff_montecarlo->SetLineColor(kGray);
       
       hs3diff_onnx_groundtruth_grad->SetMaximum(hs3diff_onnx_groundtruth_grad->GetMaximum()*1.25);
       hs3diff_onnx_groundtruth_grad->Draw("hist");
@@ -1945,6 +2080,7 @@ int main()
       hs3diff_onnx_msemodified_grad->Draw("histsame");
 
       hs3diff_montecarlo->Draw("histsame");
+      hs3diff_xis->Draw("histsame");
       c1_->cd(2)->Print("diffs_kstarmumu_s3_full.eps", "eps");
       c1_->cd(2)->Print("diffs_kstarmumu_s3_full.root", "root");
       
@@ -1988,6 +2124,7 @@ int main()
       hs4diff_onnx_bce_grad->SetLineWidth(1.0);
       hs4diff_onnx_bce_grad->SetLineColor(kViolet+1);
       hs4diff_onnx_bce_grad->SetLineStyle(kDashed);
+      hs4diff_montecarlo->SetLineColor(kGray);
 
       hs4diff_onnx_groundtruth_grad->SetMaximum(hs4diff_onnx_groundtruth_grad->GetMaximum()*1.25);
       hs4diff_onnx_groundtruth_grad->Draw("hist");
@@ -2006,6 +2143,7 @@ int main()
       hs4diff_onnx_msemodified_grad->Draw("histsame");
       
       hs4diff_montecarlo->Draw("histsame");
+      hs4diff_xis->Draw("histsame");
       c1_->cd(3)->Print("diffs_kstarmumu_s4_full.eps", "eps");
       c1_->cd(3)->Print("diffs_kstarmumu_s4_full.root", "root");
 
@@ -2049,6 +2187,7 @@ int main()
       hs5diff_onnx_bce_grad->SetLineWidth(1.0);
       hs5diff_onnx_bce_grad->SetLineColor(kViolet+1);
       hs5diff_onnx_bce_grad->SetLineStyle(kDashed);
+      hs5diff_montecarlo->SetLineColor(kGray);
 
       hs5diff_onnx_groundtruth_grad->SetMaximum(hs5diff_onnx_groundtruth_grad->GetMaximum()*1.25);
       hs5diff_onnx_groundtruth_grad->Draw("hist");
@@ -2067,6 +2206,7 @@ int main()
       hs5diff_onnx_msemodified_grad->Draw("histsame");
 
       hs5diff_montecarlo->Draw("histsame");
+      hs5diff_xis->Draw("histsame");
       c1_->cd(4)->Print("diffs_kstarmumu_s5_full.eps", "eps");
       c1_->cd(4)->Print("diffs_kstarmumu_s5_full.root", "root");
       
@@ -2110,6 +2250,7 @@ int main()
       hafbdiff_onnx_bce_grad->SetLineWidth(1.0);
       hafbdiff_onnx_bce_grad->SetLineColor(kViolet+1);
       hafbdiff_onnx_bce_grad->SetLineStyle(kDashed);
+      hafbdiff_montecarlo->SetLineColor(kGray);
 
       hafbdiff_onnx_groundtruth_grad->SetMaximum(hafbdiff_onnx_groundtruth_grad->GetMaximum()*1.25);
       hafbdiff_onnx_groundtruth_grad->Draw("hist");
@@ -2128,6 +2269,7 @@ int main()
       hafbdiff_onnx_msemodified_grad->Draw("histsame");
 
       hafbdiff_montecarlo->Draw("histsame");
+      hafbdiff_xis->Draw("histsame");
       leg->Draw();
       c1_->cd(5)->Print("diffs_kstarmumu_afb_full.eps", "eps");
       c1_->cd(5)->Print("diffs_kstarmumu_afb_full.root", "root");
@@ -2172,6 +2314,7 @@ int main()
       hs7diff_onnx_bce_grad->SetLineWidth(1.0);
       hs7diff_onnx_bce_grad->SetLineColor(kViolet+1);
       hs7diff_onnx_bce_grad->SetLineStyle(kDashed);
+      hs7diff_montecarlo->SetLineColor(kGray);
 
       hs7diff_onnx_groundtruth_grad->SetMaximum(hs7diff_onnx_groundtruth_grad->GetMaximum()*1.25);
       hs7diff_onnx_groundtruth_grad->Draw("hist");
@@ -2189,6 +2332,7 @@ int main()
       hs7diff_onnx_msemodified->Draw("histsame");
       hs7diff_onnx_msemodified_grad->Draw("histsame");
       hs7diff_montecarlo->Draw("histsame");
+      hs7diff_xis->Draw("histsame");
       c1_->cd(6)->Print("diffs_kstarmumu_s7_full.eps", "eps");
       c1_->cd(6)->Print("diffs_kstarmumu_s7_full.root", "root");
       
@@ -2232,6 +2376,7 @@ int main()
       hs8diff_onnx_bce_grad->SetLineWidth(1.0);
       hs8diff_onnx_bce_grad->SetLineColor(kViolet+1);
       hs8diff_onnx_bce_grad->SetLineStyle(kDashed);
+      hs8diff_montecarlo->SetLineColor(kGray);
 
       hs8diff_onnx_groundtruth_grad->SetMaximum(hs8diff_onnx_groundtruth_grad->GetMaximum()*1.25);
       hs8diff_onnx_groundtruth_grad->Draw("hist");
@@ -2249,6 +2394,7 @@ int main()
       hs8diff_onnx_msemodified->Draw("histsame");
       hs8diff_onnx_msemodified_grad->Draw("histsame");
       hs8diff_montecarlo->Draw("histsame");
+      hs8diff_xis->Draw("histsame");
       c1_->cd(7)->Print("diffs_kstarmumu_s8_full.eps", "eps");
       c1_->cd(7)->Print("diffs_kstarmumu_s8_full.root", "root");
 
@@ -2292,6 +2438,7 @@ int main()
       hs9diff_onnx_bce_grad->SetLineWidth(1.0);
       hs9diff_onnx_bce_grad->SetLineColor(kViolet+1);
       hs9diff_onnx_bce_grad->SetLineStyle(kDashed);
+      hs9diff_montecarlo->SetLineColor(kGray);
 
       hs9diff_onnx_groundtruth_grad->SetMaximum(hs9diff_onnx_groundtruth_grad->GetMaximum()*1.25);
       hs9diff_onnx_groundtruth_grad->Draw("hist");
@@ -2309,6 +2456,7 @@ int main()
       hs9diff_onnx_msemodified->Draw("histsame");
       hs9diff_onnx_msemodified_grad->Draw("histsame");
       hs9diff_montecarlo->Draw("histsame");
+      hs9diff_xis->Draw("histsame");
       c1_->cd(8)->Print("diffs_kstarmumu_s9_full.eps", "eps");
       c1_->cd(8)->Print("diffs_kstarmumu_s9_full.root", "root");
       
