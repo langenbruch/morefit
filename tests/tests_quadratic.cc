@@ -174,40 +174,6 @@ int main()
   rnd.setSeed(int64_t(229387429));
 
 
-  /*
-  //produce graphs
-  if (false)
-  {
-  quadratic.logprob()->draw("graph.tex");
-  quadratic.logprob()->simplify()->draw("simplegraph.tex");
-
-  std::vector<std::string> param_names;
-  std::vector<evalT> param_values;
-  for (auto param : params)
-  {
-  param_names.push_back(param->get_name());
-  param_values.push_back(param->get_value());      
-  }
-  quadratic.prob_normalised()->substitute(param_names, param_values)->simplify()->draw("gen_graph.tex");      
-  return 0;
-  }
-  
-  //kernel output
-  if (false)
-  {
-  std::cout << "FULL KERNEL " << quadratic.prob_normalised()->get_kernel() << std::endl;
-  std::cout << "SIMPLIFIED KERNEL " << quadratic.prob_normalised()->simplify()->get_kernel() << std::endl;
-      
-  std::vector<std::string> param_names;
-  std::vector<evalT> param_values;
-  for (auto param : params)
-  {
-  std::cout << "param name: " << param->get_name() << " param value: " << param->get_value() << std::endl;
-  param_names.push_back(param->get_name());
-  param_values.push_back(param->get_value());      
-  }
-  }
-  */
   //check plotting
   if (false)
     {
@@ -459,31 +425,6 @@ int main()
       c1_->Print("diffs2.eps", "eps");
 #endif
 
-
-      /*
-	morefit::plotter_options plot_opts;
-	//plot_opts.plotter = morefit::plotter_options::plotter_type::MatPlotLib;
-	plot_opts.plotter = morefit::plotter_options::plotter_type::Root;
-	plot_opts.print_level = 2;
-	plot_opts.plot_pulls = true;
-	//plot_opts.pull_fraction = 0.25;
-	morefit::plotter<kernelT,evalT, backendT, blockT> plot(&plot_opts, &backend);
-	plot.plot(&quadratic_analytic, params, &result, "x", "plot_x.eps", "eps", 100);
-	//plot.plot(&quadratic, params, &result, "x", "plot_x.eps", "eps", 100);
-	*/
-      /*
-	std::vector<std::string> param_names;
-	for (unsigned int i=0; i<params.size(); i++)
-	param_names.push_back(params.at(i)->get_name());
-	std::vector<double> param_values;
-	for (unsigned int i=0; i<params.size(); i++)
-	param_values.push_back(params.at(i)->get_value());
-	std::vector<double> param_errors;
-	for (unsigned int i=0; i<params.size(); i++)
-	param_errors.push_back(params.at(i)->get_error());
-	for (unsigned int i=0; i<params.size(); i++)
-	std::cout << param_names.at(i) << " = " << param_values.at(i) << " +- " << param_errors.at(i) << std::endl;
-      */
       return 0;
     }
 
@@ -496,13 +437,15 @@ int main()
       //nmodels = 10;
       
       //toy study
-      unsigned int nruns = 20;
-      nruns = 1;
+      unsigned int nruns = 10;
+      //nruns = 100;
       
       double dx = 0.25;
       double dxdiff = 0.25;
       unsigned int nbins = 80;
-      unsigned int ngen = 100000;//00;
+      nbins = 100;
+      nbins = 60;
+      unsigned int ngen = 100000;
       ngen = 10000;
 
       unsigned int nmcstats = 100000;
@@ -568,46 +511,23 @@ int main()
 
 	  //use method of moments on 100k events
 	  double xi0 = 0.0, xi1=0.0, xi2=0.0;
-	  double volume = 1.0/2.0;
+	  double volume = 2.0;
 	  unsigned int nmc = 100000;
 	  for (unsigned int j=0; j<nmc; j++)
 	    {
-	      //bool finished = false;
-	      //double x = 0.0;
-	      //while (!finished)
-	      //{
 	      double x = -1.0 + 2.0*rnd.random();
 	      double eps = 0.5 + 0.5*sin(2 * M_PI * x);
 	      if (rnd.random() < eps)
 		{
-		  xi0 += 1.0/nmc;
-		  xi1 += x/nmc;
-		  xi2 += x*x/nmc;
+		  xi0 += volume/nmc;
+		  xi1 += volume*x/nmc;
+		  xi2 += volume*x*x/nmc;
 		}
 	    }
 	  std::cout << "xis " << xi0 << " " << xi1 << " " << xi2 << std::endl;
-	  std::cout << "xis analytic " << 0.5 << " " << -1.0/(4.0*M_PI) << " " << 1.0/6.0 << std::endl;
+	  std::cout << "xis analytic " << 1.0 << " " << -1.0/(2.0*M_PI) << " " << 1.0/3.0 << std::endl;
 	  morefit::QuadraticPDFNormalisedXis<kernelT, evalT> quadratic_xis(&x, &c1, &c2, xi0, xi1, xi2);
 	  
-	  /*
-	  morefit::QuadraticPDFNormalisedOnnxEps<kernelT, evalT> quadratic_onnx_groundtruth(&x, &c1, &c2, ("weights/torch_model_groundtruth_"+std::to_string(m)+".onnx").c_str());	  
-	  morefit::QuadraticPDFNormalisedOnnxEps<kernelT, evalT> quadratic_onnx_groundtruth_grad(&x, &c1, &c2, ("weights/torch_model_groundtruth_grad_"+std::to_string(m)+".onnx").c_str());
-	  
-	  morefit::QuadraticPDFNormalisedOnnxEps<kernelT, evalT> quadratic_onnx_direct(&x, &c1, &c2, ("weights/torch_model_direct_"+std::to_string(m)+".onnx").c_str());	  
-	  morefit::QuadraticPDFNormalisedOnnxEps<kernelT, evalT> quadratic_onnx_direct_grad(&x, &c1, &c2, ("weights/torch_model_direct_grad_"+std::to_string(m)+".onnx").c_str());
-	  
-	  morefit::QuadraticPDFNormalisedOnnxEps<kernelT, evalT> quadratic_onnx_mse(&x, &c1, &c2, ("weights/torch_model_efficiency_mse_"+std::to_string(m)+".onnx").c_str());	  
-	  morefit::QuadraticPDFNormalisedOnnxEps<kernelT, evalT> quadratic_onnx_mse_grad(&x, &c1, &c2, ("weights/torch_model_efficiency_mse_grad_"+std::to_string(m)+".onnx").c_str());
-	  
-	  morefit::QuadraticPDFNormalisedOnnxEps<kernelT, evalT> quadratic_onnx_msemodified(&x, &c1, &c2, ("weights/torch_model_efficiency_msemodified_"+std::to_string(m)+".onnx").c_str());	  
-	  morefit::QuadraticPDFNormalisedOnnxEps<kernelT, evalT> quadratic_onnx_msemodified_grad(&x, &c1, &c2, ("weights/torch_model_efficiency_msemodified_grad_"+std::to_string(m)+".onnx").c_str());
-	  
-	  morefit::QuadraticPDFNormalisedOnnxEps<kernelT, evalT> quadratic_onnx_bdt(&x, &c1, &c2, ("weights/torch_model_bdt_"+std::to_string(m)+".onnx").c_str());	  
-	  morefit::QuadraticPDFNormalisedOnnxEps<kernelT, evalT> quadratic_onnx_bdt_grad(&x, &c1, &c2, ("weights/torch_model_bdt_grad_"+std::to_string(m)+".onnx").c_str());
-	  
-	  morefit::QuadraticPDFNormalisedOnnxEps<kernelT, evalT> quadratic_onnx_efficiencytruth(&x, &c1, &c2, ("weights/torch_model_efficiency_truth_"+std::to_string(m)+".onnx").c_str());	  
-	  morefit::QuadraticPDFNormalisedOnnxEps<kernelT, evalT> quadratic_onnx_efficiencytruth_grad(&x, &c1, &c2, ("weights/torch_model_efficiency_truth_grad_"+std::to_string(m)+".onnx").c_str());
-	  */
 	  morefit::QuadraticPDFNormalised<kernelT, evalT> quadratic_bdt(&x, &c1, &c2);
 	  morefit::QuadraticPDFNormalised<kernelT, evalT> quadratic_bdt_modified(&x, &c1, &c2);
 
@@ -694,8 +614,6 @@ int main()
       
 	  morefit::generator<kernelT, evalT, backendT, blockT> gen(&gen_opts, &backend, &rnd);
 	  morefit::EventVector<kernelT, evalT> result({&x}, ngen);  
-	  //gen.generate(ngen, &quadratic_analytic, params, result);      
-	  //gen.generate(ngen, &quadratic, params, result);      
       
 	  std::cout <<"fitting" << std::endl;      
 	  morefit::fitter_options opts;
@@ -703,7 +621,7 @@ int main()
 	  opts.analytic_gradient = false;
 	  opts.analytic_hessian = false;
 	  opts.print_level = -1;
-	  opts.print_level = 2;
+	  //opts.print_level = 2;
 	  opts.parallelize_loops = true;
 	  opts.optimize_dimensions = true;
 	  
@@ -716,7 +634,6 @@ int main()
 	  plot_opts.plotter = morefit::plotter_options::plotter_type::Root;
 	  plot_opts.print_level = 2;
 	  plot_opts.plot_pulls = true;
-	  //plot_opts.pull_fraction = 0.25;
 
 	  for (unsigned int i=0; i<nruns; i++)
 	    {
@@ -876,7 +793,7 @@ int main()
 
 	    }
 	}
-      std::vector<std::string> methods = {"groundtruth", "groundtruth grad", "$\\epsilon$ truth", "$\\epsilon$ truth grad", "BDT", "BDT msemodified", "modeled BDT", "modeled BDT grad", "direct", "direct grad", "mse", "mse grad", "bce", "bce grad", "msemodified", "msemodified grad", "montecarlo", "xis"};
+      std::vector<std::string> methods = {"groundtruth", "groundtruth grad", "$\\epsilon$ truth", "$\\epsilon$ truth grad", "BDT", "BDT msemodified", "modeled BDT", "modeled BDT grad", "direct", "direct grad", "mse", "mse grad", "bce", "bce grad", "msemodified", "msemodified grad", "montecarlo", "method of moments"};
       std::vector<std::vector<double>> analytic_values = {c1_values_analytic, c2_values_analytic};
       std::vector<std::string> observables = {"$c_{1}$", "$c_{2}$"};
       std::vector<std::vector<double>> values_onnx_groundtruth = {c1_values_onnx_groundtruth, c2_values_onnx_groundtruth};
@@ -1290,7 +1207,9 @@ int main()
       hc1diff_onnx_bce_grad->SetLineColor(kViolet+1);
       hc1diff_onnx_bce_grad->SetLineStyle(kDashed);      
       hc1diff_montecarlo->SetLineColor(kGray);
-
+      hc1diff_xis->SetLineWidth(1.0);
+      hc1diff_xis->SetLineColor(15);
+      
       hc1diff_onnx_groundtruth_grad->Draw("hist");      
       hc1diff_onnx_groundtruth->Draw("histsame");
       hc1diff_onnx_efficiencytruth->Draw("histsame");
@@ -1370,6 +1289,8 @@ int main()
       hc2diff_onnx_bce_grad->SetLineColor(kViolet+1);
       hc2diff_onnx_bce_grad->SetLineStyle(kDashed);      
       hc2diff_montecarlo->SetLineColor(kGray);
+      hc2diff_xis->SetLineWidth(1.0);
+      hc2diff_xis->SetLineColor(15);
       
       hc2diff_onnx_groundtruth_grad->Draw("hist");
       hc2diff_onnx_groundtruth->Draw("histsame");
@@ -1425,6 +1346,7 @@ int main()
       hc1diff_bdt_modified->Draw("histsame");
       hc1diff_bdt->Draw("histsame");
       //hc1diff_montecarlo->Draw("histsame");
+      hc1diff_xis->Draw("histsame");
 
       TLegend* leg3 = new TLegend(0.6, 0.5, 0.95, 0.95);
       //leg3->AddEntry(hc1diff_onnx_groundtruth,"ONNX groundtruth","l");
@@ -1441,6 +1363,7 @@ int main()
       leg3->AddEntry(hc1diff_onnx_msemodified_grad,"vi) ONNX modified MSE grad.","l");
       leg3->AddEntry(hc1diff_bdt,"vii) BDT modeling #epsilon, MSE","l");
       leg3->AddEntry(hc1diff_bdt_modified,"viii) BDT modeling #epsilon, modified MSE","l");
+      leg3->AddEntry(hc1diff_xis,"ix) Method of moments","l");
       leg3->Draw();
       c2_->cd(1)->Print("diffs_c1.eps", "eps");
       c2_->cd(1)->Print("diffs_c1.root", "root");
@@ -1452,16 +1375,17 @@ int main()
       //hc2diff_onnx_efficiencytruth->Draw("histsame");
       //hc2diff_onnx_efficiencytruth_grad->Draw("histsame");      
       //hc2diff_onnx_direct->Draw("histsame");
-      hc2diff_onnx_direct_grad->Draw("histsame");      
+      hc2diff_onnx_direct_grad->Draw("histsame");
       //hc2diff_onnx_mse->Draw("histsame");
-      hc2diff_onnx_mse_grad->Draw("histsame");      
+      hc2diff_onnx_mse_grad->Draw("histsame");
       //hc2diff_onnx_bce->Draw("histsame");
-      hc2diff_onnx_bce_grad->Draw("histsame");      
+      hc2diff_onnx_bce_grad->Draw("histsame");
       //hc2diff_onnx_msemodified->Draw("histsame");
-      hc2diff_onnx_msemodified_grad->Draw("histsame");      
+      hc2diff_onnx_msemodified_grad->Draw("histsame");
       hc2diff_bdt_modified->Draw("histsame");
       hc2diff_bdt->Draw("histsame");
       //hc2diff_montecarlo->Draw("histsame");
+      hc2diff_xis->Draw("histsame");
 
       leg3->Draw();
       c2_->cd(2)->Print("diffs_c2.eps", "eps");
